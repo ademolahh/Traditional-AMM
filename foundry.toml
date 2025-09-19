@@ -6,4 +6,6 @@ libs = ["lib"]
 [fmt]
 bracket_spacing = true
 
+remappings = ["solady/src=solady/"]
+
 # See more config options https://github.com/foundry-rs/foundry/blob/master/crates/config/README.md#all-options
