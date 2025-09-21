@@ -1,16 +1,19 @@
 //SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-import { FixedPointMathLib } from "solady/utils/FixedPointMathLib.sol";
-import { ERC20 } from "solady/tokens/ERC20.sol";
+import { console } from "forge-std/console.sol";
 import { IERC20 } from "forge-std/interfaces/IERC20.sol";
+import { ERC20 } from "solady/tokens/ERC20.sol";
+import { FixedPointMathLib } from "solady/utils/FixedPointMathLib.sol";
+
+import { ReentrancyGuard } from "solady/utils/ReentrancyGuard.sol";
 import { SafeTransferLib } from "solady/utils/SafeTransferLib.sol";
 
 // reserve of token 0 and 1
 // import erc20
 // note tokens are sent to the pool via the Router
 // the token includes token0, token1 and liquidity token
-contract Pool is ERC20 {
+contract Pair is ERC20, ReentrancyGuard {
     using FixedPointMathLib for uint256;
     using SafeTransferLib for address;
 
@@ -32,7 +35,7 @@ contract Pool is ERC20 {
     // this function is called via a router
     // the token must be sent to this contract before calling this function
     // it is meant to be in the same transaction
-    function mint(address _to) public {
+    function mint(address _to) public nonReentrant returns (uint256) {
         // sends token to the contract
         // update the balance to the latest amount of token transfered
 
@@ -61,9 +64,11 @@ contract Pool is ERC20 {
 
         reserveX = balanceX;
         reserveY = balanceY;
+
+        return liquidity;
     }
 
-    function burn(address _to) public {
+    function burn(address _to) public nonReentrant returns (uint256, uint256) {
         // liquidity is sent to the contract in same transaction
         uint256 liquidity = balanceOf(address(this));
         // calculate return x, y
@@ -90,9 +95,11 @@ contract Pool is ERC20 {
         // updates the reserve balance
         reserveX = balanceX;
         reserveY = balanceY;
+
+        return (amountX, amountY);
     }
 
-    function swap(uint256 _amountOutX, uint256 _amountOutY, address _to) public {
+    function swap(uint256 _amountOutX, uint256 _amountOutY, address _to) public nonReentrant {
         if (_amountOutX == 0 && _amountOutY == 0) revert();
         (uint256 rX, uint256 rY) = (reserveX, reserveY);
         if (_amountOutX > rX || _amountOutY > rY) revert();
@@ -117,7 +124,7 @@ contract Pool is ERC20 {
         // out - 0
         // reserve - out = 1000
 
-        uint256 amountInX = balanceX > (rx - _amountOutX) ? balanceX - (rX - _amountOutX) : 0;
+        uint256 amountInX = balanceX > (rX - _amountOutX) ? balanceX - (rX - _amountOutX) : 0;
         uint256 amountInY = balanceY > (rY - _amountOutY) ? balanceY - (rY - _amountOutY) : 0;
         if (amountInX == 0 || amountInY == 0) revert();
 
@@ -127,11 +134,19 @@ contract Pool is ERC20 {
         uint256 balanceYAfterFee = balanceY * BASIS_POINT - amountInY * FEE; // this is in times 1000
 
         // check invaraint(after fee)
-        if (rX.mul(rY) * BASIS_POINT * 2 < balanceXAfterFee.mul(balanceYAfterFee)) revert();
+        if (rX * rY * BASIS_POINT ** 2 < balanceXAfterFee * balanceYAfterFee) revert();
 
         // update balance
         reserveX = balanceX;
         reserveY = balanceY;
+    }
+
+    function getReserves() external view returns (uint256, uint256) {
+        return (reserveX, reserveY);
+    }
+
+    function getQuote(uint256 _amountIn, uint256 _reserveIn, uint256 _reserveOut) external pure returns (uint256) {
+        return _amountIn.mulDiv(_reserveOut, _reserveIn);
     }
 
     function name() public view override returns (string memory) { }

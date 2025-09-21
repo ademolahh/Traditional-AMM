@@ -1,0 +1,37 @@
+//SPDX-License-Identifier: MIT
+pragma solidity 0.8.30;
+
+import { Pair } from "./Pair.sol";
+
+import { IPairFactory } from "./interfaces/IPairFactory.sol";
+import { CREATE3 } from "solady/utils/CREATE3.sol";
+
+contract PairFactory is IPairFactory {
+    mapping(address tokenZero => mapping(address tokenOne => address pairAddress)) private pair;
+
+    function createPair(address _tokenX, address _tokenY) public returns (address) {
+        if (_tokenX == _tokenY) revert IdenticalTokens();
+        if (_tokenX == address(0) || _tokenY == address(0)) revert InvalidToken(_tokenX, _tokenY);
+        (address tokenZero, address tokenOne) = _sort(_tokenX, _tokenY);
+        if (pair[tokenZero][tokenOne] != address(0)) revert TokenAlreadyExists();
+
+        bytes memory constructorArgs = abi.encode(_tokenX, _tokenY);
+        bytes memory initCode = abi.encodePacked(type(Pair).creationCode, constructorArgs);
+        bytes32 salt = keccak256(constructorArgs);
+
+        address pairAddress = CREATE3.deployDeterministic(initCode, salt);
+        pair[tokenZero][tokenOne] = pairAddress;
+
+        emit PairCreated(tokenZero, tokenOne, pairAddress);
+        return pairAddress;
+    }
+
+    function getPair(address _tokenX, address _tokenY) public view returns (address) {
+        (address tokenZero, address tokenOne) = _sort(_tokenX, _tokenY);
+        return pair[tokenZero][tokenOne];
+    }
+
+    function _sort(address _tokenX, address _tokenY) internal pure returns (address, address) {
+        return _tokenX < _tokenY ? (_tokenX, _tokenY) : (_tokenY, _tokenX);
+    }
+}

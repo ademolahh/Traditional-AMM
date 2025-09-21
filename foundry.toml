@@ -5,7 +5,11 @@ libs = ["lib"]
 
 [fmt]
 bracket_spacing = true
+sort_imports = true
 
 remappings = ["solady/src=solady/"]
+
+[lint]
+lint_on_build = false
 
 # See more config options https://github.com/foundry-rs/foundry/blob/master/crates/config/README.md#all-options
