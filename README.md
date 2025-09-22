@@ -1,66 +1,130 @@
-## Foundry
+# Traditional AMM (Uniswap V2–Inspired)
 
-**Foundry is a blazing fast, portable and modular toolkit for Ethereum application development written in Rust.**
+This project implements a **simple constant-product AMM** (Automated Market Maker) inspired by Uniswap V2.  
+It is intended for educational and experimental purposes, not production use.
 
-Foundry consists of:
+---
 
-- **Forge**: Ethereum testing framework (like Truffle, Hardhat and DappTools).
-- **Cast**: Swiss army knife for interacting with EVM smart contracts, sending transactions and getting chain data.
-- **Anvil**: Local Ethereum node, akin to Ganache, Hardhat Network.
-- **Chisel**: Fast, utilitarian, and verbose solidity REPL.
+## Features
 
-## Documentation
+- **Pair contract**
 
-https://book.getfoundry.sh/
+  - Manages liquidity pools for two ERC20 tokens.
+  - Tracks reserves and enforces the `x * y ≥ k` invariant.
+  - Provides minting and burning of LP tokens.
+  - Supports token swaps with a configurable fee.
 
-## Usage
+- **Router contract**
 
-### Build
+  - Adds/removes liquidity via the Pair.
+  - Executes swaps in both directions (`tokenX → tokenY` and `tokenY → tokenX`).
+  - Handles slippage protection via `amountMin` checks.
 
-```shell
-$ forge build
+- **Factory contract**
+
+  - Deterministically deploys new Pair contracts (CREATE3).
+  - Maintains a registry of created pairs.
+
+- **Error handling**
+
+  - Explicit custom errors for all critical conditions (e.g., `ZeroLiquidity`, `ZeroInput`, `InsufficientReserves`, `InvariantCheckFailed`).
+  - Strong invariant checks to prevent pool imbalance.
+
+- **Testing**
+  - Unit tests for add/remove liquidity, swaps, and invariants.
+  - Integration tests covering front-running, invalid quotes, and revert conditions.
+  - Property-based handlers for fuzzing liquidity and swap operations.
+
+---
+
+## Swap Model (Difference from Uniswap V2)
+
+Unlike Uniswap V2’s **“input → output” swap style**, this implementation follows a **“directional swap” style**:
+
+- **Uniswap V2**:  
+  The swap function receives one token amount (`amountIn` or `amountOut`) and calculates the corresponding amount of the other token, enforcing balance changes implicitly.
+
+- **This AMM**:  
+  The Router **explicitly decides swap direction**:
+
+  - `buy = true`: User provides `tokenY` (e.g., DAI) and receives `tokenX` (e.g., WETH).
+  - `buy = false`: User provides `tokenX` (WETH) and receives `tokenY` (DAI).
+
+  This makes the swap function simpler and less “ambiguous” than Uniswap’s model, but also less flexible.  
+  In practice:
+
+  - **Buy WETH with DAI** → `getAmountXOut(amountInDAI, reserveX, reserveY)`
+  - **Sell WETH for DAI** → `getAmountYOut(amountInWETH, reserveX, reserveY)`
+
+> ⚠️ Note: This difference means the swap flow is slightly stricter than Uniswap V2. The caller must always specify the correct `buy` flag, rather than letting the contract infer direction from parameters.
+
+---
+
+## Design Notes
+
+- **Invariant:** Enforces `x * y ≥ k` (after fees).
+- **Fees:** Collected at swap time via a `FEE_FACTOR / BASIS_POINT` multiplier.
+- **LP Tokens:** Standard ERC20 representing pool shares, with `MINIMUM_LIQUIDITY` locked forever.
+- **Reserves:** Stored and updated only after each interaction to prevent reentrancy attacks.
+
+---
+
+## Limitations
+
+- ❌ **No Flash Loans**
+
+  - This AMM does not allow flash loan–style operations.
+  - Reserves are checked strictly after each swap, so you cannot borrow and repay within the same transaction.
+
+---
+
+## TODOs
+
+- [ ] Implement TWAP oracle for on-chain price feeds.
+- [ ] Add fee distribution logic (currently fees remain locked in the pool).
+- [ ] Expand to multi-hop swap support in the Router.
+
+---
+
+## Getting Started
+
+### Install dependencies
+
+```bash
+forge install
 ```
 
-### Test
+### Run tests
 
-```shell
-$ forge test
+```bash
+forge test -vvvv
 ```
 
-### Format
+### Project structure
 
-```shell
-$ forge fmt
+```
+src/
+  Pair.sol         # Liquidity pool contract
+  Router.sol       # Router for adding/removing liquidity & swaps
+  PairFactory.sol  # Factory for creating pairs
+  interfaces/      # Contract interfaces
+test/
+  units/           # Unit tests for Pair and Router
+  integration/     # Scenario-based tests
+  mock/            # Mock tokens for testing (WETH, DAI)
 ```
 
-### Gas Snapshots
+---
 
-```shell
-$ forge snapshot
-```
+## Example Flows
 
-### Anvil
+- **Add liquidity**:  
+  Supply WETH and DAI in proportion to reserves to mint LP tokens.
 
-```shell
-$ anvil
-```
+- **Buy WETH with DAI**:  
+  Call `router.swap({ amountIn: daiAmount, buy: true, ... })` → receives WETH.
 
-### Deploy
+- **Sell WETH for DAI**:  
+  Call `router.swap({ amountIn: wethAmount, buy: false, ... })` → receives DAI.
 
-```shell
-$ forge script script/Counter.s.sol:CounterScript --rpc-url <your_rpc_url> --private-key <your_private_key>
-```
-
-### Cast
-
-```shell
-$ cast <subcommand>
-```
-
-### Help
-
-```shell
-$ forge --help
-$ anvil --help
-$ cast --help
-```
+---

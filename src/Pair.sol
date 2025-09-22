@@ -9,10 +9,6 @@ import { FixedPointMathLib } from "solady/utils/FixedPointMathLib.sol";
 import { ReentrancyGuard } from "solady/utils/ReentrancyGuard.sol";
 import { SafeTransferLib } from "solady/utils/SafeTransferLib.sol";
 
-// reserve of token 0 and 1
-// import erc20
-// note tokens are sent to the pool via the Router
-// the token includes token0, token1 and liquidity token
 contract Pair is IPair, ERC20, ReentrancyGuard {
     using FixedPointMathLib for uint256;
     using SafeTransferLib for address;
@@ -32,13 +28,8 @@ contract Pair is IPair, ERC20, ReentrancyGuard {
         TOKEN_Y = _tokenY;
     }
 
-    // this function is called via a router
-    // the token must be sent to this contract before calling this function
-    // it is meant to be in the same transaction
+    /// @inheritdoc IPair
     function mint(address _to) public nonReentrant returns (uint256) {
-        // sends token to the contract
-        // update the balance to the latest amount of token transfered
-
         uint256 balanceX = IERC20(TOKEN_X).balanceOf(address(this));
         uint256 balanceY = IERC20(TOKEN_Y).balanceOf(address(this));
 
@@ -65,9 +56,11 @@ contract Pair is IPair, ERC20, ReentrancyGuard {
         reserveX = balanceX;
         reserveY = balanceY;
 
+        emit Mint(msg.sender, amountX, amountY, liquidity, _to);
         return liquidity;
     }
 
+    /// @inheritdoc IPair
     function burn(address _to) public nonReentrant returns (uint256, uint256) {
         // liquidity is sent to the contract in same transaction
         uint256 liquidity = balanceOf(address(this));
@@ -96,17 +89,17 @@ contract Pair is IPair, ERC20, ReentrancyGuard {
         reserveX = balanceX;
         reserveY = balanceY;
 
+          emit Burn(msg.sender, amountX, amountY, _to);
+
         return (amountX, amountY);
     }
 
+    /// @inheritdoc IPair
     function swap(uint256 _amountOutX, uint256 _amountOutY, address _to) public nonReentrant {
         if (_amountOutX == 0 && _amountOutY == 0) revert ZeroInput(_amountOutX, _amountOutY);
         (uint256 rX, uint256 rY) = (reserveX, reserveY);
         if (_amountOutX > rX || _amountOutY > rY) revert InsufficientReserves(_amountOutX, _amountOutY, rX, rY);
 
-        // we need the latest balance of the contract
-
-        // transfer token
         if (_amountOutX > 0) TOKEN_X.safeTransfer(_to, _amountOutX);
         if (_amountOutY > 0) TOKEN_Y.safeTransfer(_to, _amountOutY);
 
@@ -134,7 +127,6 @@ contract Pair is IPair, ERC20, ReentrancyGuard {
         uint256 balanceXAfterFee = balanceX * BASIS_POINT - amountInX * FEE; // this is in times 1000
         uint256 balanceYAfterFee = balanceY * BASIS_POINT - amountInY * FEE; // this is in times 1000
 
-        // check invaraint(after fee)
         if (balanceXAfterFee * balanceYAfterFee < rX * rY * BASIS_POINT ** 2) {
             revert InvariantCheckFailed(rX * rY * BASIS_POINT ** 2, balanceXAfterFee * balanceYAfterFee);
         }
@@ -142,20 +134,26 @@ contract Pair is IPair, ERC20, ReentrancyGuard {
         // update balance
         reserveX = balanceX;
         reserveY = balanceY;
+
+        emit Swap(msg.sender, amountInX, amountInY, _amountOutX, _amountOutY, _to);
     }
 
+    /// @inheritdoc IPair
     function getReserves() external view returns (uint256, uint256) {
         return (reserveX, reserveY);
     }
 
+    /// @inheritdoc IPair
     function getQuote(uint256 _amountIn, uint256 _reserveIn, uint256 _reserveOut) external pure returns (uint256) {
         return _amountIn.mulDiv(_reserveOut, _reserveIn);
     }
 
+    /// @inheritdoc IPair
     function getTokenX() public view returns (address) {
         return TOKEN_X;
     }
 
+    /// @inheritdoc IPair
     function getTokenY() public view returns (address) {
         return TOKEN_Y;
     }

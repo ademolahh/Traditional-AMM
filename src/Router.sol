@@ -27,6 +27,7 @@ contract Router is IRouter {
         FACTORY = _factory;
     }
 
+    /// @inheritdoc IRouter
     function addLiquidity(AddLiquidityParam memory param)
         public
         timePassed(param.deadline)
@@ -86,9 +87,12 @@ contract Router is IRouter {
 
         uint256 liquidity = IPair(pair).mint(param.to);
 
+        emit LiquidityAdded(pair, msg.sender, amountX, amountY, liquidity);
+
         return (amountX, amountY, liquidity);
     }
 
+    /// @inheritdoc IRouter
     function removeLiquidity(RemoveLiquidityParam memory param) external timePassed(param.deadline) {
         address pair = IPairFactory(FACTORY).getPair(param.tokenX, param.tokenY);
 
@@ -98,9 +102,13 @@ contract Router is IRouter {
 
         if (param.amountXMin > amountX) revert InsufficientAmountX(amountX, param.amountXMin);
         if (param.amountYMin > amountY) revert InsufficientAmountY(amountY, param.amountYMin);
+
+        emit LiquidityRemoved(pair, msg.sender, amountX, amountY, param.liquidity);
     }
 
     // swap here is simple. i.e from one token to another. ETH -> USDC, USDC -> ETH
+
+    /// @inheritdoc IRouter
     function swap(SwapParam memory param) public timePassed(param.deadline) returns (uint256) {
         (uint256 reserveX, uint256 reserveY) = IPair(param.pair).getReserves();
 
@@ -120,9 +128,12 @@ contract Router is IRouter {
 
         if (amountOut < param.amountOutMin) revert InsufficientOutputAmount(amountOut, param.amountOutMin);
 
+        emit SwapExecuted(param.pair, msg.sender, param.amountIn, amountOut, param.buy);
+
         return amountOut;
     }
 
+    /// @inheritdoc IRouter
     function getAmountXOut(uint256 _amountY, uint256 _reserveX, uint256 _reserveY) public pure returns (uint256) {
         uint256 amountWithFee = FEE_FACTOR * _amountY;
         uint256 numerator = amountWithFee * _reserveX;
@@ -130,6 +141,7 @@ contract Router is IRouter {
         return numerator / denominator;
     }
 
+    /// @inheritdoc IRouter
     function getAmountYOut(uint256 _amountX, uint256 _reserveX, uint256 _reserveY) public pure returns (uint256) {
         uint256 amountWithFee = FEE_FACTOR * _amountX;
         uint256 numerator = amountWithFee * _reserveY;
