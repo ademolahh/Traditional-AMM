@@ -7,20 +7,21 @@ import { IPairFactory } from "./interfaces/IPairFactory.sol";
 import { CREATE3 } from "solady/utils/CREATE3.sol";
 
 contract PairFactory is IPairFactory {
-    mapping(address tokenZero => mapping(address tokenOne => address pairAddress)) private pair;
+    mapping(bytes32 id => address pairAddress) private pair;
 
     function createPair(address _tokenX, address _tokenY) public returns (address) {
         if (_tokenX == _tokenY) revert IdenticalTokens();
         if (_tokenX == address(0) || _tokenY == address(0)) revert InvalidToken(_tokenX, _tokenY);
         (address tokenZero, address tokenOne) = _sort(_tokenX, _tokenY);
-        if (pair[tokenZero][tokenOne] != address(0)) revert TokenAlreadyExists();
+        bytes32 id = keccak256(abi.encode(tokenZero, tokenOne));
+        if (pair[id] != address(0)) revert TokenAlreadyExists();
 
         bytes memory constructorArgs = abi.encode(_tokenX, _tokenY);
         bytes memory initCode = abi.encodePacked(type(Pair).creationCode, constructorArgs);
         bytes32 salt = keccak256(constructorArgs);
 
         address pairAddress = CREATE3.deployDeterministic(initCode, salt);
-        pair[tokenZero][tokenOne] = pairAddress;
+        pair[id] = pairAddress;
 
         emit PairCreated(tokenZero, tokenOne, pairAddress);
         return pairAddress;
@@ -28,7 +29,8 @@ contract PairFactory is IPairFactory {
 
     function getPair(address _tokenX, address _tokenY) public view returns (address) {
         (address tokenZero, address tokenOne) = _sort(_tokenX, _tokenY);
-        return pair[tokenZero][tokenOne];
+        bytes32 id = keccak256(abi.encode(tokenZero, tokenOne));
+        return pair[id];
     }
 
     function _sort(address _tokenX, address _tokenY) internal pure returns (address, address) {

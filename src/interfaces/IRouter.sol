@@ -10,6 +10,8 @@ interface IRouter {
     error InsufficientAmountX(uint256 amountX, uint256 minRequired);
     error InsufficientAmountY(uint256 amountY, uint256 minRequired);
     error InsufficientOutputAmount(uint256 amount, uint256 minRequired);
+    error Expired(uint256 current, uint256 deadline);
+    // error InsufficientOutputAmount();
 
     struct AddLiquidityParam {
         address tokenX;
@@ -34,8 +36,8 @@ interface IRouter {
 
     struct SwapParam {
         address pair;
-        uint256 amount;
-        uint256 amountMin;
+        uint256 amountIn;
+        uint256 amountOutMin;
         uint256 deadline;
         address to;
         bool buy;

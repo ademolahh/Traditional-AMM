@@ -2,6 +2,10 @@
 pragma solidity 0.8.30;
 
 interface IPair {
+    function getTokenX() external view returns (address);
+
+    function getTokenY() external view returns (address);
+
     function mint(address _to) external returns (uint256);
 
     function burn(address _to) external returns (uint256, uint256);

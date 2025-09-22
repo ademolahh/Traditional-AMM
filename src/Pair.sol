@@ -9,6 +9,24 @@ import { FixedPointMathLib } from "solady/utils/FixedPointMathLib.sol";
 import { ReentrancyGuard } from "solady/utils/ReentrancyGuard.sol";
 import { SafeTransferLib } from "solady/utils/SafeTransferLib.sol";
 
+/// @dev Minting failed because liquidity calculated is zero
+error ZeroLiquidity();
+
+/// @dev Burning failed because one of the amounts is zero
+error ZeroAmounts(uint256 amountX, uint256 amountY);
+
+/// @dev Swap failed: both output amounts are zero
+error ZeroOutput();
+
+/// @dev Swap failed: output exceeds reserves
+error InsufficientReserves(uint256 requestedOutX, uint256 requestedOutY, uint256 reserveX, uint256 reserveY);
+
+/// @dev Swap failed: no input tokens detected
+error ZeroInput(uint256 amountInX, uint256 amountInY);
+
+/// @dev Invariant check failed (K after fee is less than expected)
+error InvariantCheckFailed(uint256 leftSide, uint256 rightSide);
+
 // reserve of token 0 and 1
 // import erc20
 // note tokens are sent to the pool via the Router
@@ -58,7 +76,7 @@ contract Pair is ERC20, ReentrancyGuard {
             liquidity = liqX.min(liqY);
         }
 
-        if (liquidity == 0) revert();
+        if (liquidity == 0) revert ZeroLiquidity();
 
         _mint(_to, liquidity);
 
@@ -81,7 +99,7 @@ contract Pair is ERC20, ReentrancyGuard {
         uint256 amountX = liquidity.mulDiv(balanceX, ts);
         uint256 amountY = liquidity.mulDiv(balanceY, ts);
 
-        if (amountX == 0 || amountY == 0) revert();
+        if (amountX == 0 || amountY == 0) revert ZeroAmounts(amountX, amountY);
         // burn
         _burn(address(this), liquidity);
 
@@ -100,9 +118,9 @@ contract Pair is ERC20, ReentrancyGuard {
     }
 
     function swap(uint256 _amountOutX, uint256 _amountOutY, address _to) public nonReentrant {
-        if (_amountOutX == 0 && _amountOutY == 0) revert();
+        if (_amountOutX == 0 && _amountOutY == 0) revert ZeroInput(_amountOutX, _amountOutY);
         (uint256 rX, uint256 rY) = (reserveX, reserveY);
-        if (_amountOutX > rX || _amountOutY > rY) revert();
+        if (_amountOutX > rX || _amountOutY > rY) revert InsufficientReserves(_amountOutX, _amountOutY, rX, rY);
 
         // we need the latest balance of the contract
 
@@ -126,19 +144,32 @@ contract Pair is ERC20, ReentrancyGuard {
 
         uint256 amountInX = balanceX > (rX - _amountOutX) ? balanceX - (rX - _amountOutX) : 0;
         uint256 amountInY = balanceY > (rY - _amountOutY) ? balanceY - (rY - _amountOutY) : 0;
-        if (amountInX == 0 || amountInY == 0) revert();
+
+        console.log("amountInX: %e", amountInX);
+        console.log("amountInY: %e", amountInY);
+
+        if (amountInX == 0 && amountInY == 0) revert ZeroInput(amountInX, amountInY);
 
         // newBal = balanceX - 0.03 * amountInX
         // 1000 * new bal = 1000 * balanceX - 3 * amountInX
         uint256 balanceXAfterFee = balanceX * BASIS_POINT - amountInX * FEE; // this is in times 1000
         uint256 balanceYAfterFee = balanceY * BASIS_POINT - amountInY * FEE; // this is in times 1000
 
+        console.log("balanceXAfterFee: %e", balanceXAfterFee);
+        console.log("balanceYAfterFee: %e", balanceYAfterFee);
+
         // check invaraint(after fee)
-        if (rX * rY * BASIS_POINT ** 2 < balanceXAfterFee * balanceYAfterFee) revert();
+        if (balanceXAfterFee * balanceYAfterFee < rX * rY * BASIS_POINT ** 2) {
+            revert InvariantCheckFailed(rX * rY * BASIS_POINT ** 2, balanceXAfterFee * balanceYAfterFee);
+        }
+
+        console.log("Reserves before %e %e", reserveX, reserveY);
 
         // update balance
         reserveX = balanceX;
         reserveY = balanceY;
+
+        console.log("Reserves after %e %e", reserveX, reserveY);
     }
 
     function getReserves() external view returns (uint256, uint256) {
@@ -147,6 +178,14 @@ contract Pair is ERC20, ReentrancyGuard {
 
     function getQuote(uint256 _amountIn, uint256 _reserveIn, uint256 _reserveOut) external pure returns (uint256) {
         return _amountIn.mulDiv(_reserveOut, _reserveIn);
+    }
+
+    function getTokenX() public view returns (address) {
+        return TOKEN_X;
+    }
+
+    function getTokenY() public view returns (address) {
+        return TOKEN_Y;
     }
 
     function name() public view override returns (string memory) { }

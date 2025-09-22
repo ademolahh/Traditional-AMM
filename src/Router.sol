@@ -1,10 +1,6 @@
 //SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-// liquidity (add + remove)
-// swap
-// only erc20's
-
 import { IPair } from "./interfaces/IPair.sol";
 import { IPairFactory } from "./interfaces/IPairFactory.sol";
 import { console } from "forge-std/console.sol";
@@ -105,36 +101,47 @@ contract Router is IRouter {
     }
 
     // swap here is simple. i.e from one token to another. ETH -> USDC, USDC -> ETH
-
-    function swap(SwapParam memory param) public timePassed(param.deadline) {
+    function swap(SwapParam memory param) public timePassed(param.deadline) returns (uint256) {
         (uint256 reserveX, uint256 reserveY) = IPair(param.pair).getReserves();
         if (reserveX == 0 && reserveY == 0) revert InsufficientLiquidity();
-        uint256 amount =
-            param.buy ? getAmountOut(param.amount, reserveX, reserveY) : getAmountIn(param.amount, reserveX, reserveY);
 
-        if (amount < param.amountMin) revert InsufficientOutputAmount(amount, param.amountMin);
-        IPair(param.pair).swap(param.buy ? amount : 0, param.buy ? 0 : amount, param.to);
+        uint256 amountOut;
+        address token;
+
+        if (param.buy) {
+            amountOut = getAmountXOut(param.amountIn, reserveX, reserveY);
+            token = IPair(param.pair).getTokenY();
+
+            token.safeTransferFrom(msg.sender, param.pair, param.amountIn);
+            IPair(param.pair).swap(amountOut, 0, param.to);
+        } else {
+            amountOut = getAmountYOut(param.amountIn, reserveX, reserveY);
+            token = IPair(param.pair).getTokenX();
+
+            token.safeTransferFrom(msg.sender, param.pair, param.amountIn);
+            IPair(param.pair).swap(0, amountOut, param.to);
+        }
+
+        if (amountOut < param.amountOutMin) revert InsufficientOutputAmount(amountOut, param.amountOutMin);
+
+        return amountOut;
     }
 
-    function getAmountOut(uint256 _amountIn, uint256 _reserveX, uint256 _reserveY) public pure returns (uint256) {
-        if (_amountIn == 0) revert InsufficientInputAmount();
-        uint256 amountInWithFee = FEE_FACTOR * _amountIn;
-        uint256 numerator = _reserveY * amountInWithFee;
-        uint256 denominator = BASIS_POINT * _reserveX + amountInWithFee;
-
+    function getAmountXOut(uint256 _amountY, uint256 _reserveX, uint256 _reserveY) public pure returns (uint256) {
+        uint256 amountWithFee = FEE_FACTOR * _amountY;
+        uint256 numerator = amountWithFee * _reserveX;
+        uint256 denominator = BASIS_POINT * _reserveY + amountWithFee;
         return numerator / denominator;
     }
 
-    function getAmountIn(uint256 _amountOut, uint256 _reserveX, uint256 _reserveY) public pure returns (uint256) {
-        if (_amountOut == 0) revert InsufficientAmount();
-        uint256 amountOutWithFee = FEE_FACTOR * _amountOut;
-        uint256 numerator = _reserveX * amountOutWithFee;
-        uint256 denominator = BASIS_POINT * _reserveY + amountOutWithFee;
-
+    function getAmountYOut(uint256 _amountX, uint256 _reserveX, uint256 _reserveY) public pure returns (uint256) {
+        uint256 amountWithFee = FEE_FACTOR * _amountX;
+        uint256 numerator = amountWithFee * _reserveY;
+        uint256 denominator = BASIS_POINT * _reserveX + amountWithFee;
         return numerator / denominator;
     }
 
     function _deadline(uint256 time) internal view {
-        if (block.timestamp > time) revert();
+        if (block.timestamp > time) revert Expired(block.timestamp, time);
     }
 }
