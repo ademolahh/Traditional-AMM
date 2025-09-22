@@ -89,7 +89,7 @@ contract Pair is IPair, ERC20, ReentrancyGuard {
         reserveX = balanceX;
         reserveY = balanceY;
 
-          emit Burn(msg.sender, amountX, amountY, _to);
+        emit Burn(msg.sender, amountX, amountY, _to);
 
         return (amountX, amountY);
     }
