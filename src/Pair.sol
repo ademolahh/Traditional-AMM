@@ -1,7 +1,7 @@
 //SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-import { console } from "forge-std/console.sol";
+import { IPair } from "./interfaces/IPair.sol";
 import { IERC20 } from "forge-std/interfaces/IERC20.sol";
 import { ERC20 } from "solady/tokens/ERC20.sol";
 import { FixedPointMathLib } from "solady/utils/FixedPointMathLib.sol";
@@ -9,29 +9,11 @@ import { FixedPointMathLib } from "solady/utils/FixedPointMathLib.sol";
 import { ReentrancyGuard } from "solady/utils/ReentrancyGuard.sol";
 import { SafeTransferLib } from "solady/utils/SafeTransferLib.sol";
 
-/// @dev Minting failed because liquidity calculated is zero
-error ZeroLiquidity();
-
-/// @dev Burning failed because one of the amounts is zero
-error ZeroAmounts(uint256 amountX, uint256 amountY);
-
-/// @dev Swap failed: both output amounts are zero
-error ZeroOutput();
-
-/// @dev Swap failed: output exceeds reserves
-error InsufficientReserves(uint256 requestedOutX, uint256 requestedOutY, uint256 reserveX, uint256 reserveY);
-
-/// @dev Swap failed: no input tokens detected
-error ZeroInput(uint256 amountInX, uint256 amountInY);
-
-/// @dev Invariant check failed (K after fee is less than expected)
-error InvariantCheckFailed(uint256 leftSide, uint256 rightSide);
-
 // reserve of token 0 and 1
 // import erc20
 // note tokens are sent to the pool via the Router
 // the token includes token0, token1 and liquidity token
-contract Pair is ERC20, ReentrancyGuard {
+contract Pair is IPair, ERC20, ReentrancyGuard {
     using FixedPointMathLib for uint256;
     using SafeTransferLib for address;
 
@@ -145,9 +127,6 @@ contract Pair is ERC20, ReentrancyGuard {
         uint256 amountInX = balanceX > (rX - _amountOutX) ? balanceX - (rX - _amountOutX) : 0;
         uint256 amountInY = balanceY > (rY - _amountOutY) ? balanceY - (rY - _amountOutY) : 0;
 
-        console.log("amountInX: %e", amountInX);
-        console.log("amountInY: %e", amountInY);
-
         if (amountInX == 0 && amountInY == 0) revert ZeroInput(amountInX, amountInY);
 
         // newBal = balanceX - 0.03 * amountInX
@@ -155,21 +134,14 @@ contract Pair is ERC20, ReentrancyGuard {
         uint256 balanceXAfterFee = balanceX * BASIS_POINT - amountInX * FEE; // this is in times 1000
         uint256 balanceYAfterFee = balanceY * BASIS_POINT - amountInY * FEE; // this is in times 1000
 
-        console.log("balanceXAfterFee: %e", balanceXAfterFee);
-        console.log("balanceYAfterFee: %e", balanceYAfterFee);
-
         // check invaraint(after fee)
         if (balanceXAfterFee * balanceYAfterFee < rX * rY * BASIS_POINT ** 2) {
             revert InvariantCheckFailed(rX * rY * BASIS_POINT ** 2, balanceXAfterFee * balanceYAfterFee);
         }
 
-        console.log("Reserves before %e %e", reserveX, reserveY);
-
         // update balance
         reserveX = balanceX;
         reserveY = balanceY;
-
-        console.log("Reserves after %e %e", reserveX, reserveY);
     }
 
     function getReserves() external view returns (uint256, uint256) {

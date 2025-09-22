@@ -103,22 +103,18 @@ contract Router is IRouter {
     // swap here is simple. i.e from one token to another. ETH -> USDC, USDC -> ETH
     function swap(SwapParam memory param) public timePassed(param.deadline) returns (uint256) {
         (uint256 reserveX, uint256 reserveY) = IPair(param.pair).getReserves();
-        if (reserveX == 0 && reserveY == 0) revert InsufficientLiquidity();
 
         uint256 amountOut;
-        address token;
 
         if (param.buy) {
             amountOut = getAmountXOut(param.amountIn, reserveX, reserveY);
-            token = IPair(param.pair).getTokenY();
 
-            token.safeTransferFrom(msg.sender, param.pair, param.amountIn);
+            IPair(param.pair).getTokenY().safeTransferFrom(msg.sender, param.pair, param.amountIn);
             IPair(param.pair).swap(amountOut, 0, param.to);
         } else {
             amountOut = getAmountYOut(param.amountIn, reserveX, reserveY);
-            token = IPair(param.pair).getTokenX();
 
-            token.safeTransferFrom(msg.sender, param.pair, param.amountIn);
+            IPair(param.pair).getTokenX().safeTransferFrom(msg.sender, param.pair, param.amountIn);
             IPair(param.pair).swap(0, amountOut, param.to);
         }
 

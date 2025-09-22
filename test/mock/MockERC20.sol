@@ -23,7 +23,7 @@ contract MockWeth is ERC20 {
     }
 }
 
-contract MockUsdc is ERC20 {
+contract MockDai is ERC20 {
     uint256 public constant INITIAL_SUPPLY = 10_000_000 ether;
 
     constructor() {
@@ -35,10 +35,10 @@ contract MockUsdc is ERC20 {
     }
 
     function name() public pure override returns (string memory) {
-        return "Mock Usdc";
+        return "Dai";
     }
 
     function symbol() public pure override returns (string memory) {
-        return "Usdc";
+        return "dai";
     }
 }
